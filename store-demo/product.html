@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Details — NovaStore Demo</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app-shell"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="breadcrumb">
+        <a href="index.html">Home</a> / <a href="search.html">Shop</a> / <span id="crumb-title">Product</span>
+      </div>
+
+      <div id="product-detail-wrap" class="pdp-grid"></div>
+
+      <section class="section" style="padding-bottom: 0;">
+        <div class="section-head">
+          <h2>Similar Products</h2>
+          <a href="search.html" class="link-arrow">View All &rarr;</a>
+        </div>
+        <div id="similar-grid" class="product-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/products.js"></script>
+  <script src="js/store.js"></script>
+  <script>
+    let detailQty = 1;
+    let currentProduct = null;
+
+    function changeDetailQty(delta) {
+      detailQty = Math.max(1, detailQty + delta);
+      const qtyEl = document.getElementById("pdp-qty");
+      if (qtyEl) qtyEl.textContent = detailQty;
+    }
+
+    function handleBuyNow() {
+      if (!currentProduct) return;
+      openCheckoutModal([
+        {
+          id: currentProduct.id,
+          title: currentProduct.title,
+          price: currentProduct.price,
+          image: currentProduct.image,
+          qty: detailQty
+        }
+      ]);
+    }
+
+    function renderProductDetail() {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      const products = Store.getProducts();
+      currentProduct = products.find((p) => p.id === id) || products[0];
+
+      document.title = `${currentProduct.title} — NovaStore Demo`;
+      document.getElementById("crumb-title").textContent = currentProduct.title;
+
+      const favs = Store.getFavourites();
+      const wished = favs.includes(currentProduct.id);
+      const discount = getDiscountPercent(currentProduct.price, currentProduct.originalPrice);
+
+      document.getElementById("product-detail-wrap").innerHTML = `
+        <div class="pdp-gallery">
+          <img src="${currentProduct.image}" alt="${currentProduct.title}" />
+        </div>
+        <div class="pdp-info">
+          <span class="eyebrow">${currentProduct.category}</span>
+          <h1>${currentProduct.title}</h1>
+          <div class="pdp-rating">
+            <span class="rating-pill">${currentProduct.rating} ★</span>
+            <span class="muted small">${currentProduct.reviews} Verified Ratings</span>
+          </div>
+
+          <div class="pdp-price-box">
+            <span class="pdp-price">${formatINR(currentProduct.price)}</span>
+            ${currentProduct.originalPrice ? `<span class="pdp-mrp">MRP ${formatINR(currentProduct.originalPrice)}</span>` : ""}
+            ${discount > 0 ? `<span class="pdp-off">${discount}% OFF</span>` : ""}
+          </div>
+          <p class="small muted">Inclusive of all taxes &bull; Free delivery on orders above ₹999</p>
+
+          <p class="pdp-desc">${currentProduct.description || "Curated quality product ready for fast doorstep delivery."}</p>
+
+          <div class="pdp-qty-row">
+            <span>Quantity:</span>
+            <div class="qty-controls">
+              <button class="qty-btn" type="button" onclick="changeDetailQty(-1)">-</button>
+              <strong id="pdp-qty" style="min-width: 24px; text-align: center;">${detailQty}</strong>
+              <button class="qty-btn" type="button" onclick="changeDetailQty(1)">+</button>
+            </div>
+          </div>
+
+          <div class="pdp-cta-row">
+            <button class="btn btn-outline" type="button" onclick="Store.addToCart('${currentProduct.id}', detailQty, true)">
+              🛍️ Add to Cart
+            </button>
+            <button class="btn btn-accent" type="button" onclick="handleBuyNow()">
+              ⚡ Buy Now
+            </button>
+            <button class="btn btn-outline" type="button" onclick="Store.toggleFavourite('${currentProduct.id}')">
+              ${wished ? "♥ Saved" : "♡ Favourite"}
+            </button>
+          </div>
+
+          <div class="pdp-perks">
+            <div>🚚 Dispatched within 24–48 hours</div>
+            <div>↩️ 7-day easy replacement guarantee</div>
+            <div>💬 Instant order confirmation on WhatsApp</div>
+          </div>
+        </div>
+      `;
+
+      const similar = products
+        .filter((p) => p.category === currentProduct.category && p.id !== currentProduct.id)
+        .slice(0, 4);
+      const fallbackSimilar = similar.length ? similar : products.filter((p) => p.id !== currentProduct.id).slice(0, 4);
+
+      document.getElementById("similar-grid").innerHTML = fallbackSimilar
+        .map((item) => {
+          const isFav = favs.includes(item.id);
+          return `
+            <article class="product-card">
+              <div class="product-thumb-wrap">
+                <a href="product.html?id=${item.id}"><img src="${item.image}" alt="${item.title}" /></a>
+                <button class="wish-btn ${isFav ? "wished" : ""}" type="button" onclick="Store.toggleFavourite('${item.id}')">
+                  ${isFav ? "♥" : "♡"}
+                </button>
+              </div>
+              <div class="muted small">${item.category}</div>
+              <a href="product.html?id=${item.id}" class="product-title-link">${item.title}</a>
+              <div class="price-line">
+                <span class="price-current">${formatINR(item.price)}</span>
+              </div>
+              <div class="card-bottom">
+                <button class="btn-add-sm" type="button" onclick="Store.addToCart('${item.id}', 1, true)">+ Add to Cart</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", renderProductDetail);
+    window.addEventListener("store:updated", renderProductDetail);
+  </script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Search Products — NovaStore Demo</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app-shell"></div>
+
+  <main class="section">
+    <div class="container">
+      <!-- Meesho / Amazon Style Search Header -->
+      <div class="search-hero-bar">
+        <input id="page-search-input" type="search" placeholder="Search for hoodies, watches, headphones, decor..." />
+        <button id="clear-filters-btn" class="btn btn-outline" type="button">Reset Filters</button>
+      </div>
+
+      <div class="search-layout">
+        <!-- Left Filter Sidebar -->
+        <aside class="filter-sidebar">
+          <h3>Filters</h3>
+          <div class="filter-group">
+            <h4>Category</h4>
+            <div id="sidebar-categories" class="filter-list"></div>
+          </div>
+          <div class="filter-group">
+            <h4>Price Range</h4>
+            <label class="radio-row"><input type="radio" name="price-cap" value="all" checked /> All Prices</label>
+            <label class="radio-row"><input type="radio" name="price-cap" value="1000" /> Under ₹1,000</label>
+            <label class="radio-row"><input type="radio" name="price-cap" value="2000" /> Under ₹2,000</label>
+          </div>
+          <div class="filter-group">
+            <h4>Deals</h4>
+            <label class="radio-row"><input id="sale-only-chk" type="checkbox" /> On Sale / Discounted Only</label>
+          </div>
+        </aside>
+
+        <!-- Right Results Area -->
+        <div>
+          <div class="results-topbar">
+            <div id="results-summary" class="muted">Showing all products</div>
+            <label class="sort-wrap">
+              Sort by:
+              <select id="sort-select">
+                <option value="relevance">Relevance</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="rating">Customer Rating</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="search-results-grid" class="product-grid"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/products.js"></script>
+  <script src="js/store.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const searchState = {
+      query: params.get("q") || "",
+      category: params.get("category") || "All",
+      maxPrice: "all",
+      saleOnly: params.get("sale") === "1",
+      sort: "relevance"
+    };
+
+    function initSearchPage() {
+      const inputEl = document.getElementById("page-search-input");
+      const saleChk = document.getElementById("sale-only-chk");
+      inputEl.value = searchState.query;
+      saleChk.checked = searchState.saleOnly;
+
+      const cats = ["All", ...STORE_CATEGORIES.map((c) => c.name)];
+      document.getElementById("sidebar-categories").innerHTML = cats
+        .map(
+          (cat) => `
+          <label class="radio-row">
+            <input type="radio" name="cat-filter" value="${cat}" ${searchState.category === cat ? "checked" : ""} />
+            ${cat}
+          </label>
+        `
+        )
+        .join("");
+
+      document.querySelectorAll('input[name="cat-filter"]').forEach((r) => {
+        r.addEventListener("change", (e) => {
+          searchState.category = e.target.value;
+          renderSearchResults();
+        });
+      });
+
+      document.querySelectorAll('input[name="price-cap"]').forEach((r) => {
+        r.addEventListener("change", (e) => {
+          searchState.maxPrice = e.target.value;
+          renderSearchResults();
+        });
+      });
+
+      saleChk.addEventListener("change", (e) => {
+        searchState.saleOnly = e.target.checked;
+        renderSearchResults();
+      });
+
+      inputEl.addEventListener("input", (e) => {
+        searchState.query = e.target.value;
+        renderSearchResults();
+      });
+
+      document.getElementById("sort-select").addEventListener("change", (e) => {
+        searchState.sort = e.target.value;
+        renderSearchResults();
+      });
+
+      document.getElementById("clear-filters-btn").addEventListener("click", () => {
+        searchState.query = "";
+        searchState.category = "All";
+        searchState.maxPrice = "all";
+        searchState.saleOnly = false;
+        searchState.sort = "relevance";
+        inputEl.value = "";
+        saleChk.checked = false;
+        document.querySelector('input[name="cat-filter"][value="All"]').checked = true;
+        document.querySelector('input[name="price-cap"][value="all"]').checked = true;
+        document.getElementById("sort-select").value = "relevance";
+        renderSearchResults();
+      });
+
+      renderSearchResults();
+    }
+
+    function renderSearchResults() {
+      const q = searchState.query.trim().toLowerCase();
+      const favs = Store.getFavourites();
+
+      let list = Store.getProducts().filter((item) => {
+        const matchQuery =
+          !q ||
+          item.title.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q) ||
+          (item.description && item.description.toLowerCase().includes(q));
+        const matchCat = searchState.category === "All" || item.category === searchState.category;
+        const matchPrice =
+          searchState.maxPrice === "all" || item.price <= Number(searchState.maxPrice);
+        const matchSale =
+          !searchState.saleOnly || (item.originalPrice && item.originalPrice > item.price);
+        return matchQuery && matchCat && matchPrice && matchSale;
+      });
+
+      if (searchState.sort === "price-asc") list.sort((a, b) => a.price - b.price);
+      if (searchState.sort === "price-desc") list.sort((a, b) => b.price - a.price);
+      if (searchState.sort === "rating") list.sort((a, b) => b.rating - a.rating);
+
+      const summaryEl = document.getElementById("results-summary");
+      summaryEl.innerHTML = q
+        ? `Showing <strong>${list.length}</strong> results for "<strong>${searchState.query}</strong>"`
+        : `Showing <strong>${list.length}</strong> products`;
+
+      const gridEl = document.getElementById("search-results-grid");
+      if (!list.length) {
+        gridEl.innerHTML = `<p class="muted">No matching products found. Try clearing your filters.</p>`;
+        return;
+      }
+
+      gridEl.innerHTML = list
+        .map((item) => {
+          const wished = favs.includes(item.id);
+          const discount = getDiscountPercent(item.price, item.originalPrice);
+          return `
+            <article class="product-card">
+              <div class="product-thumb-wrap">
+                <a href="product.html?id=${item.id}">
+                  <img src="${item.image}" alt="${item.title}" loading="lazy" />
+                </a>
+                ${discount > 0 ? `<span class="tag-pill sale">-${discount}%</span>` : item.badge ? `<span class="tag-pill">${item.badge}</span>` : ""}
+                <button class="wish-btn ${wished ? "wished" : ""}" type="button" onclick="Store.toggleFavourite('${item.id}')" aria-label="Save to favourites">
+                  ${wished ? "♥" : "♡"}
+                </button>
+              </div>
+              <div class="muted small">${item.category}</div>
+              <a href="product.html?id=${item.id}" class="product-title-link">${item.title}</a>
+              <div class="price-line">
+                <span class="price-current">${formatINR(item.price)}</span>
+                ${item.originalPrice ? `<span class="price-strike">${formatINR(item.originalPrice)}</span>` : ""}
+              </div>
+              <div class="rating-line">
+                <span class="rating-stars">★★★★★</span> ${item.rating} (${item.reviews})
+              </div>
+              <div class="card-bottom">
+                <button class="btn-add-sm" type="button" onclick="Store.addToCart('${item.id}', 1, true)">+ Add to Cart</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", initSearchPage);
+    window.addEventListener("store:updated", renderSearchResults);
+  </script>
+</body>
+</html>
